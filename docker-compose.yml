@@ -1,0 +1,14 @@
+version: "3.9"
+
+services:
+
+  jobhunter:
+    build: .
+    container_name: jobhunter_api
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    restart: always
