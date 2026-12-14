@@ -33,3 +33,10 @@ def ensure_sqlite_schema() -> None:
         existing_user_columns = {row[1] for row in user_columns}
         if "whatsapp_address" not in existing_user_columns:
             conn.execute(text("ALTER TABLE users ADD COLUMN whatsapp_address VARCHAR(255)"))
+
+        profile_columns = conn.execute(text("PRAGMA table_info(user_profiles)"))
+        existing_profile_columns = {row[1] for row in profile_columns}
+        if "base_location" not in existing_profile_columns:
+            conn.execute(
+                text("ALTER TABLE user_profiles ADD COLUMN base_location VARCHAR(100)")
+            )

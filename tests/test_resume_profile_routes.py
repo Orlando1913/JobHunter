@@ -94,6 +94,7 @@ class ResumeProfileRouteTests(unittest.TestCase):
     def test_applying_resume_suggestions_preserves_user_preferences(self):
         profile = UserProfile(
             user_id=self.user.id,
+            base_location="Medellín",
             work_modes=["remote"],
             minimum_salary=1_200_000,
             notification_channels=["whatsapp"],
@@ -126,7 +127,32 @@ class ResumeProfileRouteTests(unittest.TestCase):
             ["whatsapp"],
         )
         self.assertEqual(result["profile"]["minimum_match_score"], 75)
+        self.assertEqual(result["profile"]["base_location"], "Medellín")
         self.assertEqual(result["profile"]["onboarding_step"], "work_modes")
+
+    def test_profile_update_saves_a_supported_base_city(self):
+        result = main.update_user_profile(
+            self.user.id,
+            main.ProfileInput(base_location="Bogotá, Colombia"),
+            f"Bearer {self.access_token}",
+        )
+
+        self.assertEqual(result["base_location"], "Bogotá")
+
+    def test_profile_update_without_base_city_preserves_existing_city(self):
+        self.db.add(UserProfile(
+            user_id=self.user.id,
+            base_location="Medellín",
+        ))
+        self.db.commit()
+
+        result = main.update_user_profile(
+            self.user.id,
+            main.ProfileInput(),
+            f"Bearer {self.access_token}",
+        )
+
+        self.assertEqual(result["base_location"], "Medellín")
 
 
 if __name__ == "__main__":

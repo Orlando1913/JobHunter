@@ -22,7 +22,7 @@ from fastapi import (
 )
 from fastapi.responses import HTMLResponse, Response
 import ngrok_fastapi
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 from twilio.base.exceptions import TwilioRestException
@@ -39,7 +39,8 @@ from app.models.sent_job_channel import SentJobChannel
 # Services
 from app.services.scraper_service import fetch_jobs
 from app.services.filter_service import filter_jobs
-from app.services.matching_service import score_job
+from app.services.matching_service import match_sort_key, score_job
+from app.services.location_service import SUPPORTED_CITIES, find_city
 from app.services.profile_chat_service import (
     current_prompt,
     handle_profile_chat,
@@ -94,11 +95,27 @@ class ProfileInput(BaseModel):
     target_roles: list[str] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
     locations: list[str] = Field(default_factory=list)
+    base_location: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, max_length=100),
+    ] | None = None
     seniority: str | None = None
     work_modes: list[str] = Field(default_factory=list)
     minimum_salary: float | None = Field(default=None, ge=0)
     notification_channels: list[str] = Field(default_factory=list)
     minimum_match_score: int = Field(default=50, ge=0, le=100)
+
+    @field_validator("base_location")
+    @classmethod
+    def validate_base_location(cls, value: str | None) -> str | None:
+        if value is None or not value:
+            return None
+        city = find_city(value)
+        if city is None:
+            raise ValueError(
+                "Choose a supported Colombian city to calculate distances"
+            )
+        return city
 
 
 ResumeItems = Annotated[
@@ -298,7 +315,7 @@ ensure_sqlite_schema()
 
 @app.get("/", response_class=HTMLResponse)
 def assistant_home():
-    return """<!doctype html>
+    page = """<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -308,8 +325,8 @@ def assistant_home():
     body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #172033; }
     form, #chat { border: 1px solid #d5dbea; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
     label { display: block; margin: .7rem 0 .25rem; }
-    input, button { font: inherit; padding: .65rem; }
-    input { box-sizing: border-box; width: 100%; }
+    input, select, button { font: inherit; padding: .65rem; }
+    input, select { box-sizing: border-box; width: 100%; }
     textarea { box-sizing: border-box; font: inherit; padding: .65rem; width: 100%; }
     button { cursor: pointer; margin-top: .75rem; }
     #messages { min-height: 120px; max-height: 50vh; overflow-y: auto; }
@@ -380,6 +397,16 @@ def assistant_home():
   </section>
   <section id="recommendations" hidden>
     <h2 id="recommendations-title">Ofertas recomendadas</h2>
+    <form id="base-location-form">
+      <label for="base-location">Ciudad base para ordenar por cercanía (opcional)</label>
+      <select id="base-location">
+        <option value="">Sin ciudad base</option>
+        <!--BASE_CITY_OPTIONS-->
+      </select>
+      <p>Distancias aproximadas en línea recta entre centros de ciudades. No se ocultan ofertas lejanas.</p>
+      <button type="submit">Guardar ciudad base</button>
+      <p id="base-location-status" role="status"></p>
+    </form>
     <button id="search-now" type="button">Buscar empleos ahora</button>
     <div id="jobs"></div>
   </section>
@@ -393,6 +420,9 @@ def assistant_home():
     const chat = document.querySelector("#chat");
     const status = document.querySelector("#status");
     const cvStatus = document.querySelector("#cv-status");
+    const baseLocationForm = document.querySelector("#base-location-form");
+    const baseLocationInput = document.querySelector("#base-location");
+    const baseLocationStatus = document.querySelector("#base-location-status");
     const messages = document.querySelector("#messages");
     let sessionToken = sessionStorage.getItem("jobhunterToken") || "";
     let pendingPhone = "";
@@ -485,6 +515,7 @@ def assistant_home():
 
     async function loadRecommendations(includeAll = false) {
       document.querySelector("#recommendations").hidden = false;
+      baseLocationInput.value = profileState?.base_location || "";
       document.querySelector("#recommendations-title").textContent =
         includeAll ? "Empleos encontrados" : "Ofertas recomendadas";
       const container = document.querySelector("#jobs");
@@ -502,7 +533,7 @@ def assistant_home():
         }
         const summary = document.createElement("p");
         summary.textContent = includeAll
-          ? `${jobs.length} empleos encontrados, ordenados por compatibilidad`
+          ? `${jobs.length} empleos encontrados, ordenados por afinidad y luego cercanía`
           : `${jobs.length} ofertas recomendadas`;
         container.appendChild(summary);
         for (const job of jobs) {
@@ -511,7 +542,10 @@ def assistant_home():
           const title = document.createElement("h3");
           title.textContent = `${job.title} — ${job.match.score}%`;
           const details = document.createElement("p");
-          details.textContent = `${job.company} · ${job.location}`;
+          const distance = Number.isFinite(job.match.distance_km)
+            ? ` · ~${Math.round(job.match.distance_km)} km desde ${job.match.distance_from}`
+            : "";
+          details.textContent = `${job.company} · ${job.location}${distance}`;
           const link = document.createElement("a");
           link.href = job.url;
           link.textContent = "Ver oferta";
@@ -524,6 +558,27 @@ def assistant_home():
         container.textContent = error.message;
       }
     }
+
+    baseLocationForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      baseLocationStatus.textContent = "Guardando ciudad base…";
+      try {
+        profileState = await request(`/users/${userId}/profile`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            ...profileState,
+            base_location: baseLocationInput.value.trim() || null
+          })
+        });
+        baseLocationStatus.textContent = profileState.base_location
+          ? `Ciudad base guardada: ${profileState.base_location}.`
+          : "Se quitó la ciudad base.";
+        await loadRecommendations();
+      } catch (error) {
+        baseLocationStatus.textContent = error.message;
+      }
+    });
 
     accountForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -740,6 +795,11 @@ def assistant_home():
   </script>
 </body>
 </html>"""
+    city_options = "".join(
+        f'<option value="{escape(city)}">{escape(city)}</option>'
+        for city in SUPPORTED_CITIES
+    )
+    return page.replace("<!--BASE_CITY_OPTIONS-->", city_options)
 
 
 # =========================
@@ -828,7 +888,7 @@ def get_recommended_jobs(
             if include_all or match["score"] >= profile.minimum_match_score:
                 ranked_jobs.append({**job_data, "match": match})
 
-        ranked_jobs.sort(key=lambda item: item["match"]["score"], reverse=True)
+        ranked_jobs.sort(key=lambda item: match_sort_key(item["match"]))
         return ranked_jobs[:limit]
     finally:
         db.close()
@@ -1209,7 +1269,10 @@ def update_user_profile(
             profile = UserProfile(user_id=user_id)
             db.add(profile)
 
-        for field, value in payload.model_dump().items():
+        updates = payload.model_dump()
+        if "base_location" not in payload.model_fields_set:
+            updates.pop("base_location")
+        for field, value in updates.items():
             setattr(profile, field, value)
         profile.onboarding_step = "complete"
         db.commit()

@@ -12,6 +12,7 @@ feedparser==6.0.12
 greenlet==3.3.2
 h11==0.16.0
 idna==3.11
+microsoft-copilot-sdk==2.0.12
 ngrok==1.8.0
 ngrok-fastapi==0.2.0
 pypdf==7.3.1

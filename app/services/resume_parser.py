@@ -11,6 +11,8 @@ from docx.opc.exceptions import PackageNotFoundError
 from pypdf import PdfReader
 from pypdf.errors import FileNotDecryptedError, PdfReadError
 
+from app.services.location_service import SUPPORTED_CITIES
+
 
 MAX_RESUME_FILE_BYTES = 5 * 1024 * 1024
 MAX_RESUME_PDF_PAGES = 50
@@ -272,29 +274,7 @@ OTHER_SECTION_HEADINGS = {
     "referencias",
 }
 
-LOCATIONS = (
-    "Bogotá",
-    "Medellín",
-    "Cali",
-    "Barranquilla",
-    "Cartagena",
-    "Bucaramanga",
-    "Pereira",
-    "Manizales",
-    "Santa Marta",
-    "Cúcuta",
-    "Ibagué",
-    "Villavicencio",
-    "Pasto",
-    "Montería",
-    "Armenia",
-    "Popayán",
-    "Neiva",
-    "Sincelejo",
-    "Tunja",
-    "Valledupar",
-    "Colombia",
-)
+LOCATIONS = (*SUPPORTED_CITIES, "Colombia")
 
 SENIORITY_TERMS = (
     ("Semi-senior", ("semi-senior", "semi senior", "semisenior")),

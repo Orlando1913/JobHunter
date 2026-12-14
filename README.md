@@ -35,6 +35,8 @@ Job search reads We Work Remotely and RemoteOK RSS feeds, and the Jobicy, Himala
 
 After signing in, upload a PDF or DOCX CV (up to 5 MB) to receive local suggestions for target roles, skills, locations, and seniority. Skills are read from the full text and from common skills-section headings, including skills not in the built-in keyword list. Review and edit the suggestions before applying them; work-mode, salary, notification, and match-score preferences are not changed. The original file is not retained in the profile or sent to an external service. Scanned PDFs that contain only images are not supported.
 
+In the recommendations area, users can set a separate base city for proximity ranking. The app estimates straight-line distance between supported Colombian city centers locally (without sending location data to a geocoding service). Results are ordered by profile/CV match first and distance second; remote, unsupported, or unknown job locations remain visible without a distance, and no offers are removed by radius.
+
 ## Configure notifications
 
 Put credentials in the local `.env` file only. Do not commit it or paste secrets into chat.

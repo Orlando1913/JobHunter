@@ -129,6 +129,49 @@ class ManualSearchTests(unittest.TestCase):
         self.assertEqual(len(all_results), 1)
         self.assertEqual(all_results[0]["match"]["score"], 0)
 
+    def test_recommendations_order_by_affinity_then_distance(self):
+        self.db.add(UserProfile(
+            user_id=self.user.id,
+            target_roles=["Backend Developer"],
+            skills=["Python"],
+            locations=[],
+            base_location="Medellín",
+            minimum_match_score=0,
+        ))
+        jobs = [
+            Job(
+                title="Backend Developer",
+                company="Example",
+                location=city,
+                url=f"https://jobs.example/{city.casefold()}",
+                description="Build Python services",
+                tags=["Python"],
+            )
+            for city in ("Cali", "Bogotá", "Medellín")
+        ]
+        jobs.append(Job(
+            title="Customer Support Specialist",
+            company="Example",
+            location="Medellín",
+            url="https://jobs.example/support",
+            description="Customer service",
+            tags=[],
+        ))
+        self.db.add_all(jobs)
+        self.db.commit()
+
+        result = main.get_recommended_jobs(
+            self.user.id,
+            authorization=f"Bearer {self.access_token}",
+            include_all=True,
+        )
+
+        self.assertEqual(result[0]["location"], "Medellín")
+        self.assertEqual(result[1]["location"], "Bogotá")
+        self.assertEqual(result[2]["location"], "Cali")
+        self.assertEqual(result[3]["title"], "Customer Support Specialist")
+        self.assertEqual(result[0]["match"]["distance_km"], 0.0)
+
     def test_manual_search_sends_previously_saved_unsent_results(self):
         job = {
             "title": "Backend Developer",

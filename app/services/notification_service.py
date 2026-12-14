@@ -14,7 +14,7 @@ from app.models.user_profile import UserProfile
 from app.services.email_service import send_email
 from app.services.auth_service import whatsapp_recipient
 from app.services.job_identity import canonicalize_job_url
-from app.services.matching_service import score_job
+from app.services.matching_service import match_sort_key, score_job
 from app.services.telegram_service import send_telegram_message
 from app.services.whatsapp_service import (
     WHATSAPP_FROM,
@@ -71,6 +71,11 @@ Enlace: {job.get('url', '')}
         message += f"\nCompatibilidad: {score['score']}%"
         if score["matched_skills"]:
             message += "\nHabilidades coincidentes: " + ", ".join(score["matched_skills"])
+        if score.get("distance_km") is not None:
+            message += (
+                f"\nDistancia aproximada: {score['distance_km']:.1f} km "
+                f"en línea recta desde {score['distance_from']}"
+            )
     description = job.get("description")
     if description:
         message += f"\n\n{str(description)[:500]}"
@@ -83,9 +88,15 @@ def _digest_entry(index: int, item: dict[str, Any]) -> str:
     title = str(job.get("title") or "Oferta")[:120]
     company = str(job.get("company") or "Empresa no especificada")[:80]
     location = str(job.get("location") or "Ubicación no especificada")[:80]
+    distance_km = match.get("distance_km")
+    distance = (
+        f" · ~{distance_km:.1f} km desde {match['distance_from']}"
+        if distance_km is not None
+        else ""
+    )
     return (
         f"{index}. {title} — {company}\n"
-        f"{location} · Compatibilidad: {match['score']}%\n"
+        f"{location}{distance} · Compatibilidad: {match['score']}%\n"
         f"{job['url']}"
     )
 
@@ -165,10 +176,7 @@ def send_user_job_digest(
             if not was_sent:
                 matched_jobs.append({"job": job, "match": match})
 
-        matched_jobs.sort(
-            key=lambda item: item["match"]["score"],
-            reverse=True,
-        )
+        matched_jobs.sort(key=lambda item: match_sort_key(item["match"]))
         if not matched_jobs:
             return {
                 "status": "no_new_jobs",

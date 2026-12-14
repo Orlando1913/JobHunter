@@ -131,6 +131,7 @@ def profile_to_dict(profile: UserProfile) -> dict[str, Any]:
         "target_roles": profile.target_roles or [],
         "skills": profile.skills or [],
         "locations": profile.locations or [],
+        "base_location": profile.base_location,
         "seniority": profile.seniority,
         "work_modes": profile.work_modes or [],
         "minimum_salary": profile.minimum_salary,

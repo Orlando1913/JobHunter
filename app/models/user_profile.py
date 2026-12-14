@@ -10,6 +10,7 @@ class UserProfile(Base):
     target_roles = Column(JSON, nullable=False, default=list)
     skills = Column(JSON, nullable=False, default=list)
     locations = Column(JSON, nullable=False, default=list)
+    base_location = Column(String(100), nullable=True)
     seniority = Column(String, nullable=True)
     work_modes = Column(JSON, nullable=False, default=list)
     minimum_salary = Column(Float, nullable=True)

@@ -2,6 +2,8 @@ import re
 import unicodedata
 from typing import Any
 
+from app.services.location_service import distance_between_locations, find_city
+
 
 WEIGHTS = {
     "roles": 0.35,
@@ -106,6 +108,12 @@ def score_job(job: dict[str, Any], profile: Any) -> dict[str, Any]:
     roles = _as_list(profile.target_roles)
     skills = _as_list(profile.skills)
     locations = _as_list(profile.locations)
+    base_location = getattr(profile, "base_location", None)
+    distance_km = distance_between_locations(
+        base_location,
+        str(job.get("location") or ""),
+    )
+    distance_from = find_city(base_location) if distance_km is not None else None
 
     if not roles and not skills:
         return {
@@ -113,6 +121,8 @@ def score_job(job: dict[str, Any], profile: Any) -> dict[str, Any]:
             "matched_skills": [],
             "role_score": 0,
             "components": {},
+            "distance_km": distance_km,
+            "distance_from": distance_from,
         }
 
     matched_skills = [
@@ -177,10 +187,21 @@ def score_job(job: dict[str, Any], profile: Any) -> dict[str, Any]:
         "score": round(score * 100),
         "matched_skills": matched_skills,
         "role_score": round(role_score * 100),
+        "distance_km": distance_km,
+        "distance_from": distance_from,
         "components": {
             key: round(value * 100) for key, value in components.items()
         },
     }
+
+
+def match_sort_key(match: dict[str, Any]) -> tuple[int, bool, float]:
+    distance_km = match.get("distance_km")
+    return (
+        -match["score"],
+        distance_km is None,
+        distance_km if distance_km is not None else float("inf"),
+    )
 
 
 def _minimum_posted_salary(value: Any) -> float | None:

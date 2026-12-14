@@ -256,6 +256,32 @@ class NotificationServiceTests(unittest.TestCase):
         self.assertEqual(result["sent_jobs"], 1)
         send.assert_called_once()
 
+    def test_digest_orders_equal_matches_by_distance(self):
+        with self.session_factory() as db:
+            user = db.query(User).first()
+            user.whatsapp_number = "+573001234567"
+            profile = db.query(UserProfile).filter_by(user_id=user.id).first()
+            profile.base_location = "Medellín"
+            db.commit()
+            user_id = user.id
+
+        jobs = [
+            {
+                **self.job,
+                "url": f"https://jobs.example/{city.casefold()}",
+                "location": city,
+            }
+            for city in ("Bogotá", "Medellín")
+        ]
+        with patch.object(
+            notification_service,
+            "send_whatsapp_with_delivery_tracking",
+        ) as send:
+            notification_service.send_user_job_digest(user_id, jobs)
+
+        message = send.call_args.args[0]
+        self.assertLess(message.index("Medellín"), message.index("Bogotá"))
+
     def test_failed_channel_is_retried_without_repeating_successful_channel(self):
         with self.session_factory() as db:
             user = db.query(User).first()
