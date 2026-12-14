@@ -172,6 +172,95 @@ class ScraperServiceTests(unittest.TestCase):
             ["System Administration", "Full-time"],
         )
 
+    def test_greenhouse_jobs_are_normalized(self):
+        response = Mock()
+        response.json.return_value = {
+            "jobs": [
+                {
+                    "id": 123,
+                    "title": "Software Engineer",
+                    "absolute_url": "https://boards.greenhouse.io/acme/jobs/123",
+                    "updated_at": "2026-12-10T12:00:00Z",
+                    "location": {"name": "Medellín, Colombia"},
+                    "content": (
+                        "&amp;lt;p&amp;gt;Build software &amp;amp; "
+                        "services&amp;lt;/p&amp;gt;"
+                    ),
+                    "departments": [{"name": "Engineering"}],
+                }
+            ]
+        }
+
+        with patch(
+            "app.services.scraper_service.http_get",
+            return_value=response,
+        ) as http_get:
+            jobs = scraper_service._greenhouse_jobs("acme", "Acme Ltd")
+
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["company"], "Acme Ltd")
+        self.assertEqual(jobs[0]["location"], "Medellín, Colombia")
+        self.assertEqual(jobs[0]["description"], "Build software & services")
+        self.assertEqual(jobs[0]["tags"], ["Engineering"])
+        self.assertEqual(
+            jobs[0]["date_posted"],
+            "2026-12-10T12:00:00Z",
+        )
+        self.assertIn(
+            "/v1/boards/acme/jobs?content=true",
+            http_get.call_args.args[0],
+        )
+
+    def test_greenhouse_board_configuration_validates_entries(self):
+        self.assertEqual(
+            scraper_service._parse_greenhouse_boards(
+                "Acme Ltd=acme,Example Corp=example-corp"
+            ),
+            [("Acme Ltd", "acme"), ("Example Corp", "example-corp")],
+        )
+        with self.assertRaisesRegex(ValueError, "GREENHOUSE_BOARDS"):
+            scraper_service._parse_greenhouse_boards("Acme Ltd=")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            scraper_service._parse_greenhouse_boards(
+                "Acme=acme,Another Name=ACME"
+            )
+
+    def test_greenhouse_jobs_cache_expires_after_one_hour(self):
+        response = Mock()
+        response.json.return_value = {"jobs": []}
+        cache_key = ("cache test company", "cache-test-board")
+        scraper_service._GREENHOUSE_JOB_CACHE.pop(cache_key, None)
+
+        with (
+            patch(
+                "app.services.scraper_service.http_get",
+                return_value=response,
+            ) as http_get,
+            patch(
+                "app.services.scraper_service.monotonic",
+                side_effect=[
+                    100,
+                    200,
+                    100 + scraper_service.GREENHOUSE_CACHE_TTL_SECONDS + 1,
+                    100 + scraper_service.GREENHOUSE_CACHE_TTL_SECONDS + 2,
+                ],
+            ),
+        ):
+            scraper_service._greenhouse_jobs(
+                "cache-test-board",
+                "Cache Test Company",
+            )
+            scraper_service._greenhouse_jobs(
+                "cache-test-board",
+                "Cache Test Company",
+            )
+            scraper_service._greenhouse_jobs(
+                "cache-test-board",
+                "Cache Test Company",
+            )
+
+        self.assertEqual(http_get.call_count, 2)
+
     def test_himalayas_follows_cursor_for_more_jobs(self):
         response = Mock()
         response.json.side_effect = [
@@ -232,6 +321,36 @@ class ScraperServiceTests(unittest.TestCase):
             {job["title"] for job in jobs},
             {"Himalayas", "Arbeitnow"},
         )
+
+    def test_fetch_jobs_keeps_greenhouse_results_when_other_sources_fail(self):
+        greenhouse_job = {
+            "title": "Software Engineer",
+            "company": "Acme",
+            "url": "https://boards.greenhouse.io/acme/jobs/123",
+        }
+        with (
+            patch.dict("os.environ", {"GREENHOUSE_BOARDS": "Acme=acme"}),
+            patch(
+                "app.services.scraper_service.http_get",
+                side_effect=requests.ConnectionError("offline"),
+            ),
+            patch(
+                "app.services.scraper_service._himalayas_jobs",
+                side_effect=requests.ConnectionError("offline"),
+            ),
+            patch(
+                "app.services.scraper_service._arbeitnow_jobs",
+                side_effect=requests.ConnectionError("offline"),
+            ),
+            patch(
+                "app.services.scraper_service._greenhouse_jobs",
+                return_value=[greenhouse_job],
+            ),
+            self.assertLogs("app.services.scraper_service", level="ERROR"),
+        ):
+            jobs = fetch_jobs()
+
+        self.assertEqual(jobs, [greenhouse_job])
 
     def test_raises_if_every_source_is_unavailable(self):
         with (

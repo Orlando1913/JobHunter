@@ -322,95 +322,415 @@ def assistant_home():
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jobhunter - Asistente laboral</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #172033; }
-    form, #chat { border: 1px solid #d5dbea; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
-    label { display: block; margin: .7rem 0 .25rem; }
-    input, select, button { font: inherit; padding: .65rem; }
-    input, select { box-sizing: border-box; width: 100%; }
-    textarea { box-sizing: border-box; font: inherit; padding: .65rem; width: 100%; }
-    button { cursor: pointer; margin-top: .75rem; }
-    #messages { min-height: 120px; max-height: 50vh; overflow-y: auto; }
-    .message { padding: .7rem; margin: .5rem 0; border-radius: 8px; white-space: pre-wrap; background: #f0f3f9; }
-    .user { background: #e5f4ec; }
-    .job { border-top: 1px solid #d5dbea; padding: .8rem 0; }
-    #status { color: #9b1c1c; }
-    #cv-import { border-top: 1px solid #d5dbea; margin-top: 1rem; padding-top: 1rem; }
-    #cv-status { min-height: 1.5rem; }
+    :root {
+      color-scheme: light;
+      --ink: #172b4d;
+      --muted: #64748b;
+      --line: #e3eaf2;
+      --surface: #ffffff;
+      --canvas: #f4f7fb;
+      --navy: #143b63;
+      --blue: #176b9a;
+      --teal: #17a995;
+      --teal-dark: #108879;
+      --gold: #f4b740;
+      --danger: #a3313b;
+      --shadow: 0 18px 48px rgba(24, 53, 83, .09);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 92% 3%, rgba(23, 169, 149, .09), transparent 28rem),
+        var(--canvas);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .65; }
+    a { color: var(--blue); font-weight: 700; text-underline-offset: 3px; }
+    a:hover { color: var(--teal-dark); }
+    :focus-visible { outline: 3px solid rgba(23, 169, 149, .4); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    .page-shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding-bottom: 4rem; }
+    .topbar {
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand { display: flex; align-items: center; gap: .75rem; color: var(--ink); text-decoration: none; }
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      color: #fff;
+      background: linear-gradient(145deg, var(--blue), var(--teal));
+      box-shadow: 0 8px 18px rgba(23, 107, 154, .22);
+      font-size: 1rem;
+      font-weight: 850;
+      letter-spacing: -.08em;
+    }
+    .brand-name { display: block; font-size: 1.12rem; font-weight: 800; letter-spacing: -.035em; }
+    .brand-caption { display: block; color: var(--muted); font-size: .75rem; }
+    .topbar-note {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      color: #35516d;
+      font-size: .85rem;
+      font-weight: 650;
+    }
+    .topbar-note::before {
+      width: 8px;
+      height: 8px;
+      content: "";
+      border-radius: 50%;
+      background: var(--teal);
+      box-shadow: 0 0 0 4px rgba(23, 169, 149, .12);
+    }
+    .hero {
+      position: relative;
+      overflow: hidden;
+      margin: .8rem 0 1.5rem;
+      padding: clamp(1.6rem, 5vw, 3.2rem);
+      border-radius: 26px;
+      color: #fff;
+      background: linear-gradient(116deg, #123657 0%, #145b7a 58%, #168e83 100%);
+      box-shadow: 0 22px 50px rgba(20, 59, 99, .18);
+      isolation: isolate;
+    }
+    .hero::after {
+      position: absolute;
+      z-index: -1;
+      width: 300px;
+      height: 300px;
+      right: -78px;
+      bottom: -180px;
+      content: "";
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 50%;
+      box-shadow: 0 0 0 28px rgba(255, 255, 255, .035), 0 0 0 58px rgba(255, 255, 255, .03);
+    }
+    .eyebrow {
+      margin: 0 0 .7rem;
+      color: #9ce8d9;
+      font-size: .76rem;
+      font-weight: 800;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .hero h1 { max-width: 720px; margin: 0; font-size: clamp(2rem, 5vw, 3.35rem); line-height: 1.06; letter-spacing: -.055em; }
+    .hero-copy { max-width: 680px; margin: 1rem 0 1.3rem; color: rgba(255, 255, 255, .82); font-size: 1.05rem; }
+    .hero-points { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .hero-points span {
+      padding: .4rem .7rem;
+      border: 1px solid rgba(255, 255, 255, .22);
+      border-radius: 999px;
+      color: #f3fffd;
+      background: rgba(255, 255, 255, .09);
+      font-size: .82rem;
+      font-weight: 650;
+    }
+    .auth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .panel, .auth-card {
+      min-width: 0;
+      padding: clamp(1.15rem, 3vw, 1.65rem);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .auth-card { margin: 0; }
+    .auth-card h2, .section-heading h2 { margin: 0; font-size: 1.18rem; letter-spacing: -.025em; }
+    .auth-card > p, .section-heading p { margin: .35rem 0 1rem; color: var(--muted); font-size: .92rem; }
+    label { display: block; margin: .85rem 0 .35rem; color: #344b66; font-size: .88rem; font-weight: 700; }
+    input, select, textarea {
+      width: 100%;
+      min-height: 48px;
+      padding: .72rem .85rem;
+      border: 1px solid #d6e0ea;
+      border-radius: 11px;
+      color: var(--ink);
+      background: #fbfdff;
+      transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+    }
+    textarea { min-height: auto; resize: vertical; }
+    input::placeholder { color: #94a3b8; }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--teal);
+      outline: 0;
+      background: #fff;
+      box-shadow: 0 0 0 4px rgba(23, 169, 149, .12);
+    }
+    button {
+      min-height: 46px;
+      margin-top: .85rem;
+      padding: .7rem 1rem;
+      border: 0;
+      border-radius: 11px;
+      color: #fff;
+      background: linear-gradient(115deg, var(--blue), var(--teal-dark));
+      box-shadow: 0 7px 16px rgba(23, 107, 154, .16);
+      font-weight: 750;
+      transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(23, 107, 154, .22); filter: saturate(1.08); }
+    button.secondary {
+      border: 1px solid var(--line);
+      color: #35516d;
+      background: #f7fafc;
+      box-shadow: none;
+    }
+    button.secondary:hover:not(:disabled) { background: #edf5f7; box-shadow: none; }
+    #status, #cv-status, #base-location-status { min-height: 1.5rem; color: var(--muted); }
+    #status:not(:empty) {
+      margin: 1rem 0;
+      padding: .8rem 1rem;
+      border: 1px solid #f0d7b4;
+      border-radius: 12px;
+      color: #754d16;
+      background: #fff9ec;
+    }
+    #verify-code { margin: 1rem 0; }
+    #verify-code h2 { margin-top: 0; }
+    #chat, #recommendations { margin-top: 1.25rem; }
+    .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+    .section-heading p { margin-bottom: 0; }
+    #logout { flex: 0 0 auto; margin: 0; }
+    #cv-import {
+      margin: 1.3rem 0 1rem;
+      padding: 1.15rem;
+      border: 1px solid #d8eee9;
+      border-radius: 15px;
+      background: linear-gradient(120deg, #f1fbf8, #f6fafe);
+    }
+    #cv-import h2 { margin: 0; font-size: 1rem; }
+    #cv-import > p { margin: .35rem 0 .7rem; color: var(--muted); font-size: .88rem; }
+    #cv-preview-form { padding-top: .8rem; }
+    #messages {
+      display: flex;
+      min-height: 150px;
+      max-height: 45vh;
+      overflow-y: auto;
+      flex-direction: column;
+      gap: .55rem;
+      margin: 1rem 0;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #f8fafc;
+      overscroll-behavior: contain;
+    }
+    .message {
+      max-width: min(82%, 620px);
+      padding: .72rem .9rem;
+      border: 1px solid #e8edf3;
+      border-radius: 14px 14px 14px 4px;
+      color: #354b63;
+      background: #fff;
+      box-shadow: 0 3px 8px rgba(24, 53, 83, .04);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .message.user {
+      align-self: flex-end;
+      border-color: #c9eee4;
+      border-radius: 14px 14px 4px 14px;
+      color: #174e49;
+      background: #e8f8f3;
+    }
+    #reply { display: flex; align-items: end; gap: .65rem; }
+    #reply label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    #reply input { flex: 1; }
+    #reply button { min-width: 108px; margin: 0; }
+    #base-location-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 0 .8rem;
+      margin: 1.1rem 0;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: #f8fafc;
+    }
+    #base-location-form label, #base-location-form p { grid-column: 1 / -1; }
+    #base-location-form label { margin-top: 0; }
+    #base-location-form p { margin: .45rem 0 0; color: var(--muted); font-size: .82rem; }
+    #base-location-form button { grid-column: 2; grid-row: 3; margin: 0; }
+    #base-location-form select { grid-column: 1; grid-row: 3; }
+    #base-location-status { grid-column: 1 / -1; }
+    #search-now { margin: .25rem 0 1rem; }
+    #jobs { display: grid; gap: .75rem; }
+    #jobs > p { margin: .25rem 0; color: var(--muted); }
+    .job {
+      padding: 1rem 1.1rem;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: #fff;
+      box-shadow: 0 5px 16px rgba(24, 53, 83, .045);
+    }
+    .job h3 { margin: 0; color: var(--navy); font-size: 1.02rem; line-height: 1.35; }
+    .job p { margin: .45rem 0 .65rem; color: var(--muted); font-size: .9rem; }
+
+    @media (max-width: 700px) {
+      .page-shell { width: min(100% - 32px, 560px); padding-bottom: 2rem; }
+      .topbar { min-height: 66px; }
+      .topbar-note { font-size: .75rem; }
+      .hero { border-radius: 20px; }
+      .auth-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .page-shell { width: calc(100% - 24px); }
+      .topbar-note, .brand-caption { display: none; }
+      .hero { margin-top: .35rem; padding: 1.45rem 1.2rem; }
+      .hero h1 { font-size: clamp(1.85rem, 10vw, 2.45rem); }
+      .hero-copy { font-size: .96rem; }
+      .hero-points { gap: .45rem; }
+      .hero-points span { font-size: .74rem; }
+      .panel, .auth-card { padding: 1rem; border-radius: 16px; }
+      .section-heading { align-items: center; }
+      #logout { width: auto; min-height: 42px; padding: .55rem .7rem; font-size: .82rem; }
+      #base-location-form { grid-template-columns: 1fr; }
+      #base-location-form select, #base-location-form button {
+        grid-column: 1;
+        grid-row: auto;
+      }
+      #base-location-form button { width: 100%; margin-top: .65rem; }
+      #reply { align-items: stretch; flex-direction: column; gap: .5rem; }
+      #reply button { width: 100%; }
+      #messages { min-height: 130px; max-height: 42vh; padding: .75rem; }
+      .message { max-width: 94%; }
+      button { width: 100%; }
+      #resend-code, #back-to-account { width: auto; }
+      .job { padding: .9rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
   </style>
 </head>
 <body>
-  <h1>Asistente laboral</h1>
-  <p>Cuéntame qué trabajo buscas. Crearé tu perfil y ordenaré las ofertas por compatibilidad.</p>
-  <form id="account">
-    <label for="email">Correo</label>
-    <input id="email" type="email" required autocomplete="email">
-    <label for="whatsapp">Número de WhatsApp con código de país</label>
-    <input id="whatsapp" type="tel" required pattern="\\+[1-9][0-9]{7,14}" placeholder="+573001234567">
-    <label for="telegram">Chat ID de Telegram (opcional)</label>
-    <input id="telegram" type="text">
-    <button type="submit">Crear perfil e iniciar</button>
-  </form>
-  <form id="resume">
-    <label for="existing-phone">¿Ya tienes cuenta? Ingresa el teléfono asociado</label>
-    <input id="existing-phone" type="tel" required pattern="\\+[1-9][0-9]{7,14}" placeholder="+573001234567">
-    <button type="submit">Enviar código por WhatsApp</button>
-  </form>
-  <p id="status" role="status"></p>
-  <form id="verify-code" hidden>
-    <label for="code">Código de verificación de seis dígitos</label>
-    <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
-    <button type="submit">Verificar y continuar</button>
-    <button id="resend-code" type="button">Reenviar código</button>
-    <button id="back-to-account" type="button">Volver</button>
-  </form>
-  <section id="chat" hidden>
-    <button id="logout" type="button">Cerrar sesión</button>
-    <section id="cv-import">
-      <h2>Completa tu perfil desde tu CV</h2>
-      <p>El archivo se analiza localmente y no se conserva en tu perfil. Revisa los datos sugeridos antes de aplicarlos.</p>
-      <form id="cv-upload-form">
-        <label for="cv-file">Selecciona tu CV (PDF o DOCX, máximo 5 MB)</label>
-        <input id="cv-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
-        <button type="submit">Analizar CV</button>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Jobhunter, inicio">
+        <span class="brand-mark" aria-hidden="true">JH</span>
+        <span><span class="brand-name">Jobhunter</span><span class="brand-caption">Tu siguiente paso profesional</span></span>
+      </a>
+      <span class="topbar-note">Una búsqueda más inteligente empieza aquí</span>
+    </header>
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Tu talento merece nuevas oportunidades</p>
+        <h1>Encuentra un trabajo que vaya contigo.</h1>
+        <p class="hero-copy">Crea tu perfil, descubre ofertas alineadas con lo que sabes hacer y encuentra oportunidades cerca de ti.</p>
+        <div class="hero-points" aria-label="Beneficios">
+          <span>Perfil a tu medida</span>
+          <span>Ofertas por afinidad</span>
+          <span>Cercanía inteligente</span>
+        </div>
+      </section>
+      <section id="auth-options" class="auth-grid" aria-label="Acceso a Jobhunter">
+        <form id="account" class="auth-card">
+          <h2>Empieza tu búsqueda</h2>
+          <p>Cuéntanos cómo encontrarte y crea tu perfil laboral.</p>
+          <label for="email">Correo electrónico</label>
+          <input id="email" type="email" required autocomplete="email" placeholder="tu@correo.com">
+          <label for="whatsapp">WhatsApp con código de país</label>
+          <input id="whatsapp" type="tel" required pattern="\\+[1-9][0-9]{7,14}" placeholder="+573001234567" autocomplete="tel">
+          <label for="telegram">Chat ID de Telegram <span>(opcional)</span></label>
+          <input id="telegram" type="text" placeholder="Tu identificador de Telegram">
+          <button type="submit">Crear perfil e iniciar</button>
+        </form>
+        <form id="resume" class="auth-card">
+          <h2>Qué bueno verte de nuevo</h2>
+          <p>Ingresa el número asociado a tu cuenta y te enviaremos un código seguro.</p>
+          <label for="existing-phone">Número de WhatsApp</label>
+          <input id="existing-phone" type="tel" required pattern="\\+[1-9][0-9]{7,14}" placeholder="+573001234567" autocomplete="tel">
+          <button type="submit">Enviar código por WhatsApp</button>
+        </form>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+      <form id="verify-code" class="panel" hidden>
+        <h2>Verifica tu número</h2>
+        <p>Escribe el código de seis dígitos que enviamos por WhatsApp.</p>
+        <label for="code">Código de verificación</label>
+        <input id="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000">
+        <button type="submit">Verificar y continuar</button>
+        <button id="resend-code" class="secondary" type="button">Reenviar código</button>
+        <button id="back-to-account" class="secondary" type="button">Volver</button>
       </form>
-      <p id="cv-status" role="status"></p>
-      <form id="cv-preview-form" hidden>
-        <p>Verifica los cargos, habilidades y ubicaciones. Las preferencias de modalidad, salario y notificaciones no se modifican.</p>
-        <label for="cv-target-roles">Cargos sugeridos</label>
-        <textarea id="cv-target-roles" rows="3"></textarea>
-        <label for="cv-skills">Habilidades sugeridas</label>
-        <textarea id="cv-skills" rows="4"></textarea>
-        <label for="cv-locations">Ubicaciones sugeridas</label>
-        <textarea id="cv-locations" rows="3"></textarea>
-        <label for="cv-seniority">Nivel sugerido</label>
-        <input id="cv-seniority" type="text" maxlength="100">
-        <button type="submit">Aplicar al perfil</button>
-        <button id="cv-cancel" type="button">Cancelar</button>
-      </form>
-    </section>
-    <div id="messages" aria-live="polite"></div>
-    <form id="reply">
-      <label for="answer">Tu respuesta</label>
-      <input id="answer" required maxlength="2000" autocomplete="off">
-      <button type="submit">Enviar</button>
-    </form>
-  </section>
-  <section id="recommendations" hidden>
-    <h2 id="recommendations-title">Ofertas recomendadas</h2>
-    <form id="base-location-form">
-      <label for="base-location">Ciudad base para ordenar por cercanía (opcional)</label>
-      <select id="base-location">
-        <option value="">Sin ciudad base</option>
-        <!--BASE_CITY_OPTIONS-->
-      </select>
-      <p>Distancias aproximadas en línea recta entre centros de ciudades. No se ocultan ofertas lejanas.</p>
-      <button type="submit">Guardar ciudad base</button>
-      <p id="base-location-status" role="status"></p>
-    </form>
-    <button id="search-now" type="button">Buscar empleos ahora</button>
-    <div id="jobs"></div>
-  </section>
+      <section id="chat" class="panel" hidden>
+        <div class="section-heading">
+          <div>
+            <h2>Tu asistente laboral</h2>
+            <p>Completa tu perfil y recibe recomendaciones hechas para ti.</p>
+          </div>
+          <button id="logout" class="secondary" type="button">Cerrar sesión</button>
+        </div>
+        <section id="cv-import">
+          <h2>Completa tu perfil desde tu CV</h2>
+          <p>El archivo se analiza localmente y no se conserva en tu perfil. Revisa los datos sugeridos antes de aplicarlos.</p>
+          <form id="cv-upload-form">
+            <label for="cv-file">Selecciona tu CV (PDF o DOCX, máximo 5 MB)</label>
+            <input id="cv-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+            <button type="submit">Analizar mi CV</button>
+          </form>
+          <p id="cv-status" role="status"></p>
+          <form id="cv-preview-form" hidden>
+            <p>Verifica los cargos, habilidades y ubicaciones. Las preferencias de modalidad, salario y notificaciones no se modifican.</p>
+            <label for="cv-target-roles">Cargos sugeridos</label>
+            <textarea id="cv-target-roles" rows="3"></textarea>
+            <label for="cv-skills">Habilidades sugeridas</label>
+            <textarea id="cv-skills" rows="4"></textarea>
+            <label for="cv-locations">Ubicaciones sugeridas</label>
+            <textarea id="cv-locations" rows="3"></textarea>
+            <label for="cv-seniority">Nivel sugerido</label>
+            <input id="cv-seniority" type="text" maxlength="100">
+            <button type="submit">Aplicar al perfil</button>
+            <button id="cv-cancel" class="secondary" type="button">Cancelar</button>
+          </form>
+        </section>
+        <div id="messages" aria-live="polite"></div>
+        <form id="reply">
+          <label for="answer">Tu respuesta</label>
+          <input id="answer" required maxlength="2000" autocomplete="off" placeholder="Escribe tu respuesta…">
+          <button type="submit">Enviar mensaje</button>
+        </form>
+      </section>
+      <section id="recommendations" class="panel" hidden>
+        <div class="section-heading">
+          <div>
+            <h2 id="recommendations-title">Ofertas recomendadas</h2>
+            <p>Explora oportunidades según tu perfil y preferencias.</p>
+          </div>
+        </div>
+        <form id="base-location-form">
+          <label for="base-location">Tu ciudad base para priorizar ofertas cercanas <span>(opcional)</span></label>
+          <select id="base-location">
+            <option value="">Sin ciudad base</option>
+            <!--BASE_CITY_OPTIONS-->
+          </select>
+          <p>Distancias aproximadas entre ciudades. Las ofertas lejanas también seguirán apareciendo.</p>
+          <button type="submit">Guardar ciudad</button>
+          <p id="base-location-status" role="status"></p>
+        </form>
+        <button id="search-now" type="button">Buscar empleos ahora</button>
+        <div id="jobs"></div>
+      </section>
+    </main>
+  </div>
   <script>
+    const authOptions = document.querySelector("#auth-options");
     const accountForm = document.querySelector("#account");
     const resumeForm = document.querySelector("#resume");
     const cvUploadForm = document.querySelector("#cv-upload-form");
@@ -458,6 +778,7 @@ def assistant_home():
 
     function showCodeEntry(phone, message) {
       pendingPhone = phone;
+      authOptions.hidden = true;
       accountForm.hidden = true;
       resumeForm.hidden = true;
       verifyForm.hidden = false;
@@ -491,6 +812,7 @@ def assistant_home():
     async function startChat() {
       const state = await request(`/users/${userId}/chat/start`, {method: "POST"});
       profileState = state.profile;
+      authOptions.hidden = true;
       accountForm.hidden = true;
       resumeForm.hidden = true;
       verifyForm.hidden = true;
@@ -695,6 +1017,7 @@ def assistant_home():
       pendingPhone = "";
       document.querySelector("#code").value = "";
       verifyForm.hidden = true;
+      authOptions.hidden = false;
       accountForm.hidden = false;
       resumeForm.hidden = false;
       status.textContent = "";
@@ -761,6 +1084,7 @@ def assistant_home():
       sessionStorage.removeItem("jobhunterToken");
       chat.hidden = true;
       document.querySelector("#recommendations").hidden = true;
+      authOptions.hidden = false;
       accountForm.hidden = false;
       resumeForm.hidden = false;
       verifyForm.hidden = true;
@@ -776,6 +1100,7 @@ def assistant_home():
         userId = account.id;
         const state = await request(`/users/${userId}/chat`);
         profileState = state.profile;
+        authOptions.hidden = true;
         accountForm.hidden = true;
         resumeForm.hidden = true;
         verifyForm.hidden = true;

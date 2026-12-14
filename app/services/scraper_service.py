@@ -1,9 +1,12 @@
 import json
 import logging
+import os
+import re
 from datetime import datetime, timezone
 from html import unescape
+from time import monotonic
 from typing import Any
-from urllib.parse import urlencode, urljoin
+from urllib.parse import quote, urlencode, urljoin
 
 import feedparser
 import requests
@@ -13,6 +16,11 @@ logger = logging.getLogger(__name__)
 REQUEST_TIMEOUT = 10
 COMPUTRABAJO_URL = "https://co.computrabajo.com/empleos-de-desarrollador"
 MAGNETO_URL = "https://www.magneto365.com/co/empleos"
+GREENHOUSE_CACHE_TTL_SECONDS = 60 * 60
+_GREENHOUSE_JOB_CACHE: dict[
+    tuple[str, str],
+    tuple[float, list[dict[str, Any]]],
+] = {}
 
 
 def clean_html(raw_html: str) -> str:
@@ -165,6 +173,122 @@ def _arbeitnow_jobs() -> list[dict[str, Any]]:
                 "tags": tags,
             }
         )
+    return jobs
+
+
+def _parse_greenhouse_boards(value: str) -> list[tuple[str, str]]:
+    boards = []
+    seen_tokens = set()
+    if not value.strip():
+        return boards
+
+    for entry in value.split(","):
+        company, separator, board_token = entry.partition("=")
+        company = company.strip()
+        board_token = board_token.strip()
+        if (
+            not separator
+            or not company
+            or not board_token
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", board_token)
+        ):
+            raise ValueError(
+                "GREENHOUSE_BOARDS must contain comma-separated "
+                "'Company name=board_token' entries"
+            )
+        if board_token.casefold() in seen_tokens:
+            raise ValueError("GREENHOUSE_BOARDS contains a duplicate board token")
+        seen_tokens.add(board_token.casefold())
+        boards.append((company, board_token))
+
+    return boards
+
+
+def _greenhouse_jobs(
+    board_token: str,
+    company_name: str,
+) -> list[dict[str, Any]]:
+    cache_key = (company_name.casefold(), board_token.casefold())
+    cached = _GREENHOUSE_JOB_CACHE.get(cache_key)
+    if cached and monotonic() - cached[0] < GREENHOUSE_CACHE_TTL_SECONDS:
+        return [
+            {**job, "tags": list(job.get("tags") or [])}
+            for job in cached[1]
+        ]
+
+    url = (
+        "https://boards-api.greenhouse.io/v1/boards/"
+        f"{quote(board_token, safe='')}/jobs?content=true"
+    )
+    response = http_get(url)
+    data = response.json()
+    source_jobs = data.get("jobs") if isinstance(data, dict) else None
+    if not isinstance(source_jobs, list):
+        raise ValueError("Greenhouse returned an unexpected response")
+
+    jobs = []
+    for source_job in source_jobs:
+        if not isinstance(source_job, dict):
+            continue
+        title = str(source_job.get("title") or "").strip()
+        posting_url = str(
+            source_job.get("absolute_url") or source_job.get("url") or ""
+        ).strip()
+        if not title or not posting_url:
+            continue
+
+        location = source_job.get("location")
+        if isinstance(location, dict):
+            location_name = location.get("name")
+        elif isinstance(location, str):
+            location_name = location
+        else:
+            location_name = None
+        if not location_name:
+            offices = source_job.get("offices")
+            office_locations = []
+            if isinstance(offices, list):
+                office_locations = [
+                    office.get("location") or office.get("name")
+                    for office in offices
+                    if isinstance(office, dict)
+                ]
+            location_name = ", ".join(
+                dict.fromkeys(str(item) for item in office_locations if item)
+            )
+
+        departments = source_job.get("departments")
+        department_names = [
+            str(department["name"]).strip()
+            for department in departments
+            if isinstance(department, dict) and department.get("name")
+        ] if isinstance(departments, list) else []
+
+        content = str(source_job.get("content") or "")
+        jobs.append(
+            {
+                "title": title,
+                "company": str(
+                    source_job.get("company_name") or company_name
+                ).strip(),
+                "location": str(location_name or "Unknown").strip(),
+                "url": str(posting_url).strip(),
+                "description": clean_html(unescape(content))[:500],
+                "date_posted": _format_timestamp(
+                    source_job.get("first_published")
+                    or source_job.get("updated_at")
+                ),
+                "salary": "",
+                "tags": department_names,
+            }
+        )
+    _GREENHOUSE_JOB_CACHE[cache_key] = (
+        monotonic(),
+        [
+            {**job, "tags": list(job.get("tags") or [])}
+            for job in jobs
+        ],
+    )
     return jobs
 
 
@@ -495,6 +619,31 @@ def fetch_jobs():
             logger.exception(
                 "%s source failed (%s)",
                 source_name,
+                type(exc).__name__,
+            )
+
+    try:
+        greenhouse_boards = _parse_greenhouse_boards(
+            os.getenv("GREENHOUSE_BOARDS", "")
+        )
+    except ValueError:
+        logger.exception("Greenhouse board configuration is invalid")
+        greenhouse_boards = []
+
+    for company_name, board_token in greenhouse_boards:
+        try:
+            source_jobs = _greenhouse_jobs(board_token, company_name)
+            successful_sources += 1
+            jobs.extend(source_jobs)
+            logger.info(
+                "Greenhouse returned %s listings for %s",
+                len(source_jobs),
+                company_name,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Greenhouse source failed for %s (%s)",
+                company_name,
                 type(exc).__name__,
             )
 
